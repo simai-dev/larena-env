@@ -317,16 +317,31 @@ $views->addExtension('blade.php', 'blade');
 $views->addNamespace('larena-admin', [dirname(__DIR__).'/Support/admin-views', dirname(__DIR__, 2).'/vendor/larena/admin/resources/views']);
 $views->addNamespace('larena-env', dirname(__DIR__, 2).'/resources/views');
 $session = new Store('panel', new ArraySessionHandler(10));
-$asking = static function (string $uri, string $method = 'GET', array $input = []) use ($session): Request {
+// Who may operate the server: Access says so (T-039, fail closed). The screen asks it; without it nobody edits mail.
+$mailRights = new class implements Illuminate\Contracts\Config\Repository {
+    /** @var array<string, mixed> */
+    private array $items = ['larena-access.operations' => [
+        'env.server.operate' => ['target' => 'server:host', 'required_grants' => ['operate'], 'test_grants' => ['test:system' => ['host' => ['operate']], 'test:staff' => ['host' => []]]],
+    ]];
+    public function has($key): bool { return array_key_exists($key, $this->items); }
+    public function get($key, $default = null): mixed { return $this->items[$key] ?? $default; }
+    public function all(): array { return $this->items; }
+    public function set($key, $value = null): void { $this->items[$key] = $value; }
+    public function prepend($key, $value): void {}
+    public function push($key, $value): void {}
+};
+$mailAuthorizer = new Larena\Access\Runtime\AccessOperationAuthorizer($mailRights, 'testing');
+$asking = static function (string $uri, string $method = 'GET', array $input = [], string $subject = 'test:system') use ($session): Request {
     $request = Request::create($uri, $method, $input);
     $request->attributes->set(ResolvePanelActor::ATTRIBUTE, new PanelActor('user:admin_identity:1'));
+    $request->attributes->set('larena_access_actor', $subject);
     $request->setLaravelSession($session);
 
     return $request;
 };
 $notice = static fn (RedirectResponse $response): string => (string) $response->getSession()?->get('larena_env_notice');
-$page = static fn ($controller, string $query = ''): string => (string) $controller->index($asking('/admin/server/settings/mail'.$query))->render();
-$movedScreen = new PanelMailController($moved, $mailer, $views, $translator, new KeyedEncrypter('key-b'), null, static fn (Request $request): string => 'admin@example.ru');
+$page = static fn ($controller, string $query = '', string $subject = 'test:system'): string => (string) $controller->index($asking('/admin/server/settings/mail'.$query, 'GET', [], $subject))->render();
+$movedScreen = new PanelMailController($moved, $mailer, $views, $translator, new KeyedEncrypter('key-b'), $mailAuthorizer, static fn (Request $request): string => 'admin@example.ru');
 $lostPage = $page($movedScreen);
 env_assert(str_contains($lostPage, 'data-env-mail="password_lost"') && str_contains($lostPage, e($lines['mail']['states']['password_lost'])) && str_contains($lostPage, 'data-env-mail-form')
     && !str_contains($lostPage, 'data-env-mail-test'), 'The page opens (no error), says to enter the password again, and the form is open.');
@@ -336,10 +351,16 @@ env_assert($notice($testLost) === $lines['mail']['reasons']['password_lost'] && 
 // The password entered again (here with the first key): waits for a test, then on.
 env_assert($mail->save($moreLevels, $secret, 'user:admin_identity:1') === PanelMail::UNCHECKED, 'The password entered again: the test again.');
 $mail->checked('user:admin_identity:1');
-$screen = new PanelMailController($mail, $mailer, $views, $translator, $key, null, static fn (Request $request): string => 'admin@example.ru');
+$screen = new PanelMailController($mail, $mailer, $views, $translator, $key, $mailAuthorizer, static fn (Request $request): string => 'admin@example.ru');
 $onPage = $page($screen);
 env_assert(str_contains($onPage, 'data-env-mail="on"') && str_contains($onPage, 'data-env-mail-test') && str_contains($onPage, 'data-env-mail-off') && !str_contains($onPage, 'data-env-mail-form')
     && !str_contains($onPage, $secret) && !str_contains($onPage, 'another-secret') && str_contains($onPage, '••• set'), 'Mail on: the card with «••• задан», the test, «Выключить»; the password nowhere.');
+// T-039: the form, the test and «Выключить» only for whom Access lets operate the server; without Access, for nobody.
+$unasked = new PanelMailController($mail, $mailer, $views, $translator, $key, null, static fn (Request $request): string => 'admin@example.ru');
+foreach (['without an authorizer' => $page($unasked, '?edit=mail'), 'for a stranger' => $page($screen, '?edit=mail', 'test:staff')] as $who => $shut) {
+    env_assert(str_contains($shut, 'data-env-mail="on"') && !str_contains($shut, 'data-env-mail-form') && !str_contains($shut, 'data-env-mail-test'),
+        'The mail card shows, but no form and no test '.$who.'.');
+}
 $form = $page($screen, '?edit=mail');
 env_assert(str_contains($form, 'data-env-mail-form') && str_contains($form, 'name="password"') && !str_contains($form, 'required aria-describedby="env-mail-password-help"')
     && !str_contains($form, 'another-secret'), '«Изменить» opens the form in place; the password field empty and optional.');
@@ -360,7 +381,7 @@ env_assert($notice($ran) === $lines['mail']['done']['saved_test'] && $mail->stat
 env_assert($notice($screen->run($asking('/admin/server/settings/mail/run', 'POST', ['plan' => $planId]))) === $lines['mail']['reasons']['plan_expired'], 'A plan is confirmed once.');
 // The plan waits in the shared receipt (PlanReceipts): another person's confirmation and one after 15 minutes are refused.
 $mailClock = time();
-$timedScreen = new PanelMailController($mail, $mailer, $views, $translator, $key, null, static fn (Request $request): string => 'admin@example.ru', receipts: env_plan_receipts($mailClock));
+$timedScreen = new PanelMailController($mail, $mailer, $views, $translator, $key, $mailAuthorizer, static fn (Request $request): string => 'admin@example.ru', receipts: env_plan_receipts($mailClock));
 $timedScreen->plan($asking('/admin/server/settings/mail/plan', 'POST', ['action' => 'off']));
 $lateId = (string) array_key_last((array) $session->get('larena_env_plan_receipts'));
 $mailClock += 901;

@@ -54,7 +54,8 @@ final readonly class PanelMailController
     {
         $settings = $this->mail->settings();
         $state = $this->mail->state();
-        $canOperate = $this->authorizer?->authorize($request, 'env.server.operate')->isAllowed() ?? true;
+        // Without Access to ask nobody edits or tests the panel's mail (fail closed).
+        $canOperate = $this->authorizer?->authorize($request, 'env.server.operate')->isAllowed() ?? false;
         $email = $this->personEmail($request);
 
         return $this->views->make('larena-env::admin.mail', [
