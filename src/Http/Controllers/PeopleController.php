@@ -773,9 +773,10 @@ final readonly class PeopleController
         return false;
     }
 
+    /** Whether the person may operate the server here; without Access to ask, no (fail closed). */
     private function canOperate(Request $request): bool
     {
-        return $this->authorizer?->authorize($request, 'env.server.operate')->isAllowed() ?? true;
+        return $this->authorizer?->authorize($request, 'env.server.operate')->isAllowed() ?? false;
     }
 
     /** Back to the form, open, with what was typed except the password, and the reason above it. @param array<string, mixed> $input */

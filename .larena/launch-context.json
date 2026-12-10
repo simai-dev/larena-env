@@ -170,6 +170,7 @@
     "operations.yaml",
     "tests/Unit/CoreOperationsTest.php",
     "tests/Unit/RightSplitTest.php",
+    "tests/Unit/PeopleOperateRightTest.php",
     "assembly/.env.example",
     "assembly/build.json",
     "scripts/check-delivery-manifest.php"
