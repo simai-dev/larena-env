@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- T-039: the people's screen offers to operate the server only when Access says so. Without an authorizer to ask, `PeopleController::canOperate()` now answers no (it answered yes): fail closed. Test `tests/Unit/PeopleOperateRightTest.php`. The `ScopeRegistry` stand-in in `ServerAreaTest` gains core's `restore()` and `setSpaceReading()`, so the analysis passes against current core.
+
 ## 0.4.12 — built 2026-11-25 for the update test channel, not released (waits for the owner's acceptance)
 
 - Nothing but the version: the release after 0.4.11, so that Larena Server's test channel can update a panel that
