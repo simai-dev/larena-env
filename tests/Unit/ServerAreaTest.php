@@ -48,6 +48,16 @@ $scopes = new class implements ScopeRegistry {
     {
         return [];
     }
+
+    public function restore(ScopeRef $ref, string $actorId, ?string $correlationId = null): ScopeRecord
+    {
+        throw new LogicException('not used here');
+    }
+
+    public function setSpaceReading(ScopeRef $ref, Larena\Core\Enums\SpaceReading $reading, ?string $profile = null): ScopeRecord
+    {
+        throw new LogicException('not used here');
+    }
 };
 
 env_assert(ServerArea::ref()->toString() === 'organization:server', 'The scope is organization:server.');
