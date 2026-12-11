@@ -4,6 +4,7 @@
 
 - T-039: the people's screen offers to operate the server only when Access says so. Without an authorizer to ask, `PeopleController::canOperate()` now answers no (it answered yes): fail closed. Test `tests/Unit/PeopleOperateRightTest.php`. The `ScopeRegistry` stand-in in `ServerAreaTest` gains core's `restore()` and `setSpaceReading()`, so the analysis passes against current core.
 - T-039: the panel's mail screen («Настройки» → «Почта») offers the form, the test letter and «Выключить» only when Access lets the person operate the server. Without an authorizer `PanelMailController::index()` now answers no (it answered yes): fail closed. `PanelMailTest` gives its screens an authorizer and checks the three cases (no authorizer, a stranger: no form and no test; the holder: as before).
+- CI: GitHub runs the portable package gates (metadata, launch context, PHP syntax, evidence, scope), as larena-auth and larena-access do. The old job ran `composer install`, which needs the sibling path packages (`../dataview` and others) that the repository token cannot read, so it failed on every push since 2026-11-25. The full quality gate stays in the pre-commit/pre-push hooks and in Larena Root.
 
 ## 0.4.12 — built 2026-11-25 for the update test channel, not released (waits for the owner's acceptance)
 
